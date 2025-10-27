@@ -34,17 +34,36 @@ const DocumentManagement: React.FC<DocumentManagementProps> = ({ project, onData
     setEditingDoc(null);
   };
 
-  const handleSave = async (docData: Omit<Document, 'id' | 'upload_date' | 'file_url'>) => {
+  const handleSave = async (docData: { document_type: Document['document_type'] }, file: File | null) => {
     if (editingDoc) {
-      await updateDocument(project.id, { ...editingDoc, ...docData });
+      // Editing: combine old data with new
+      const updatedDocData = {
+        ...editingDoc,
+        document_type: docData.document_type,
+        // Use new file name if a new file is uploaded, otherwise keep the old one
+        file_name: file ? file.name : editingDoc.file_name,
+      };
+      await updateDocument(project.id, updatedDocData, file ?? undefined);
     } else {
-      await addDocument(project.id, { ...docData, file_url: '#' });
+      // Adding: requires a file
+      if (!file) {
+        console.error("File is required for adding a new document.");
+        alert("Ошибка: файл не был предоставлен.");
+        return;
+      }
+      const newDocData = {
+        document_type: docData.document_type,
+        file_name: file.name,
+      };
+      await addDocument(project.id, newDocData, file);
     }
     onDataChange();
     handleCloseModal();
   };
 
-  const handleDelete = async (docId: number) => {
+
+  const handleDelete = async (e: React.MouseEvent, docId: number) => {
+    e.stopPropagation();
     if (window.confirm('Вы уверены, что хотите удалить этот документ?')) {
         await deleteDocument(project.id, docId);
         onDataChange();
@@ -67,8 +86,8 @@ const DocumentManagement: React.FC<DocumentManagementProps> = ({ project, onData
               <p className="text-sm text-slate-400">{doc.file_name}</p>
             </div>
             <div className="text-right space-x-2">
-              <Button variant="secondary" onClick={() => handleOpenEditModal(doc)}><EditIcon className="w-4 h-4" /></Button>
-              <Button variant="secondary" onClick={() => handleDelete(doc.id)}><TrashIcon className="w-4 h-4" /></Button>
+              <Button type="button" variant="secondary" onClick={() => handleOpenEditModal(doc)} aria-label={`Редактировать документ ${doc.file_name}`}><EditIcon className="w-4 h-4 pointer-events-none" /></Button>
+              <Button type="button" variant="secondary" onClick={(e) => handleDelete(e, doc.id)} aria-label={`Удалить документ ${doc.file_name}`}><TrashIcon className="w-4 h-4 pointer-events-none" /></Button>
             </div>
           </div>
         ))}

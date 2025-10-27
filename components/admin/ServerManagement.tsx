@@ -44,7 +44,8 @@ const ServerManagement: React.FC<ServerManagementProps> = ({ project, onDataChan
     handleCloseModal();
   };
 
-  const handleDelete = async (serverId: number) => {
+  const handleDelete = async (e: React.MouseEvent, serverId: number) => {
+    e.stopPropagation();
     if (window.confirm('Вы уверены, что хотите удалить этот сервер?')) {
         await deleteServer(project.id, serverId);
         onDataChange();
@@ -76,8 +77,8 @@ const ServerManagement: React.FC<ServerManagementProps> = ({ project, onDataChan
                 <td className="px-4 py-3 font-mono text-slate-400">{server.ip_address}</td>
                 <td className="px-4 py-3 text-slate-300">{server.environment}</td>
                 <td className="px-4 py-3 text-right space-x-2">
-                  <Button variant="secondary" onClick={() => handleOpenEditModal(server)}><EditIcon className="w-4 h-4" /></Button>
-                  <Button variant="secondary" onClick={() => handleDelete(server.id)}><TrashIcon className="w-4 h-4" /></Button>
+                  <Button type="button" variant="secondary" onClick={() => handleOpenEditModal(server)} aria-label={`Редактировать сервер ${server.hostname}`}><EditIcon className="w-4 h-4 pointer-events-none" /></Button>
+                  <Button type="button" variant="secondary" onClick={(e) => handleDelete(e, server.id)} aria-label={`Удалить сервер ${server.hostname}`}><TrashIcon className="w-4 h-4 pointer-events-none" /></Button>
                 </td>
               </tr>
             ))}

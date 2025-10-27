@@ -56,16 +56,25 @@ const UserManagement: React.FC = () => {
   };
   
   const handleSaveUser = async (userData: Omit<User, 'id'>) => {
-    if (editingUser) {
-        await updateUser({ ...userData, id: editingUser.id });
-    } else {
-        await addUser(userData);
+    try {
+        if (editingUser) {
+            await updateUser({ ...userData, id: editingUser.id });
+        } else {
+            await addUser(userData);
+        }
+        fetchUsers();
+        handleCloseModal();
+    } catch (err) {
+        if (err instanceof Error) {
+            alert(`Ошибка: ${err.message}`);
+        } else {
+            alert('Произошла неизвестная ошибка.');
+        }
     }
-    fetchUsers();
-    handleCloseModal();
   };
   
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (e: React.MouseEvent, id: number) => {
+    e.stopPropagation();
     if (window.confirm('Вы уверены, что хотите удалить этого пользователя?')) {
         await deleteUser(id);
         fetchUsers();
@@ -103,11 +112,11 @@ const UserManagement: React.FC = () => {
                             {user.role}
                         </span>
                         <div className="flex items-center space-x-2">
-                             <Button variant="secondary" onClick={() => handleOpenEditModal(user)} aria-label="Редактировать">
-                                <EditIcon className="w-4 h-4" />
+                             <Button type="button" variant="secondary" onClick={() => handleOpenEditModal(user)} aria-label={`Редактировать пользователя ${user.name}`}>
+                                <EditIcon className="w-4 h-4 pointer-events-none" />
                             </Button>
-                            <Button variant="secondary" onClick={() => handleDelete(user.id)} aria-label="Удалить">
-                                <TrashIcon className="w-4 h-4" />
+                            <Button type="button" variant="secondary" onClick={(e) => handleDelete(e, user.id)} aria-label={`Удалить пользователя ${user.name}`}>
+                                <TrashIcon className="w-4 h-4 pointer-events-none" />
                             </Button>
                         </div>
                     </div>

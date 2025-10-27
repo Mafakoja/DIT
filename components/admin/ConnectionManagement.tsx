@@ -44,7 +44,8 @@ const ConnectionManagement: React.FC<ConnectionManagementProps> = ({ project, on
     handleCloseModal();
   };
 
-  const handleDelete = async (connId: number) => {
+  const handleDelete = async (e: React.MouseEvent, connId: number) => {
+    e.stopPropagation();
     if (window.confirm('Вы уверены, что хотите удалить это подключение?')) {
         await deleteConnection(project.id, connId);
         onDataChange();
@@ -78,8 +79,8 @@ const ConnectionManagement: React.FC<ConnectionManagementProps> = ({ project, on
                 <td className="px-4 py-3 font-mono text-slate-400">{conn.ip_address_port}</td>
                 <td className="px-4 py-3"><span className="bg-cyan-900/50 text-cyan-300 text-xs font-medium px-2 py-0.5 rounded-full">{conn.protocol}</span></td>
                 <td className="px-4 py-3 text-right space-x-2">
-                  <Button variant="secondary" onClick={() => handleOpenEditModal(conn)}><EditIcon className="w-4 h-4" /></Button>
-                  <Button variant="secondary" onClick={() => handleDelete(conn.id)}><TrashIcon className="w-4 h-4" /></Button>
+                  <Button type="button" variant="secondary" onClick={() => handleOpenEditModal(conn)} aria-label={`Редактировать подключение от ${conn.source_system}`}><EditIcon className="w-4 h-4 pointer-events-none" /></Button>
+                  <Button type="button" variant="secondary" onClick={(e) => handleDelete(e, conn.id)} aria-label={`Удалить подключение от ${conn.source_system}`}><TrashIcon className="w-4 h-4 pointer-events-none" /></Button>
                 </td>
               </tr>
             ))}

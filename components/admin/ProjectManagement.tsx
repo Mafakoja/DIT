@@ -76,7 +76,8 @@ const ProjectManagement: React.FC = () => {
   };
 
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (e: React.MouseEvent, id: number) => {
+    e.stopPropagation();
     if (window.confirm('Вы уверены, что хотите удалить этот проект?')) {
         await deleteProject(id);
         fetchProjects();
@@ -135,14 +136,14 @@ const ProjectManagement: React.FC = () => {
                                 </span>
                             </td>
                             <td className="px-4 py-3 text-right space-x-2">
-                                <Button variant="secondary" onClick={() => handleManageProject(project.id)} aria-label="Управлять">
-                                    <Cog6ToothIcon className="w-4 h-4" />
+                                <Button type="button" variant="secondary" onClick={() => handleManageProject(project.id)} aria-label={`Управлять проектом ${project.name}`}>
+                                    <Cog6ToothIcon className="w-4 h-4 pointer-events-none" />
                                 </Button>
-                                <Button variant="secondary" onClick={() => handleOpenEditModal(project)} aria-label="Редактировать">
-                                    <EditIcon className="w-4 h-4" />
+                                <Button type="button" variant="secondary" onClick={() => handleOpenEditModal(project)} aria-label={`Редактировать проект ${project.name}`}>
+                                    <EditIcon className="w-4 h-4 pointer-events-none" />
                                 </Button>
-                                <Button variant="secondary" onClick={() => handleDelete(project.id)} aria-label="Удалить">
-                                    <TrashIcon className="w-4 h-4" />
+                                <Button type="button" variant="secondary" onClick={(e) => handleDelete(e, project.id)} aria-label={`Удалить проект ${project.name}`}>
+                                    <TrashIcon className="w-4 h-4 pointer-events-none" />
                                 </Button>
                             </td>
                         </tr>

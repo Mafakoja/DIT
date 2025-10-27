@@ -74,15 +74,34 @@ let projects: Project[] = [
 ];
 
 let users: User[] = [
-    { id: 1, name: 'Иван Иванов', email: 'i.ivanov@company.com', role: 'Администратор' },
-    { id: 2, name: 'Петр Петров', email: 'p.petrov@company.com', role: 'Пользователь' },
+    { id: 1, name: 'Иван Иванов', email: 'admin@company.com', password: 'admin', role: 'Администратор' },
+    { id: 2, name: 'Петр Петров', email: 'user@company.com', password: 'user', role: 'Пользователь' },
 ];
 
 const simulateDelay = <T>(data: T): Promise<T> => new Promise(resolve => setTimeout(() => resolve(data), 300));
 
+
+// --- Auth Mutations ---
+export const loginUser = (email: string, pass: string): Promise<User | null> => {
+    const user = users.find(u => u.email === email && u.password === pass);
+    if (user) {
+        // In a real app, you would not send the password back
+        const { password, ...userWithoutPassword } = user;
+        return simulateDelay(userWithoutPassword as User);
+    }
+    return simulateDelay(null);
+}
+
+
 // Project Getters
 export const getProjects = (): Promise<Project[]> => simulateDelay([...projects]);
-export const getProjectById = (id: number): Promise<Project | undefined> => simulateDelay(projects.find(p => p.id === id));
+
+export const getProjectById = (id: number): Promise<Project | undefined> => {
+    const project = projects.find(p => p.id === id);
+    // Return a deep copy to simulate a real API response and ensure immutability for React state.
+    return simulateDelay(project ? JSON.parse(JSON.stringify(project)) : undefined);
+};
+
 export const getCategories = (): Promise<ProjectCategory[]> => simulateDelay([...categories]);
 
 // Project Mutations
@@ -111,19 +130,36 @@ export const deleteProject = (id: number): Promise<{ success: true }> => {
 }
 
 // User Getters
-export const getUsers = (): Promise<User[]> => simulateDelay([...users]);
+export const getUsers = (): Promise<User[]> => {
+    const usersWithoutPasswords = users.map(u => {
+        const { password, ...user } = u;
+        return user;
+    });
+    return simulateDelay(usersWithoutPasswords as User[]);
+}
 
 // User Mutations
 export const addUser = (userData: Omit<User, 'id'>): Promise<User> => {
+    if (users.find(u => u.email === userData.email)) {
+        return Promise.reject(new Error("Пользователь с таким email уже существует."));
+    }
     const newId = users.length > 0 ? Math.max(...users.map(u => u.id)) + 1 : 1;
     const newUser: User = { ...userData, id: newId };
     users.push(newUser);
-    return simulateDelay(newUser);
+    const { password, ...userWithoutPassword } = newUser;
+    return simulateDelay(userWithoutPassword as User);
 };
 
 export const updateUser = (updatedUser: User): Promise<User> => {
-    users = users.map(u => u.id === updatedUser.id ? updatedUser : u);
-    return simulateDelay(updatedUser);
+    users = users.map(u => {
+      if (u.id === updatedUser.id) {
+        // Preserve password if it's not being updated
+        return { ...u, ...updatedUser };
+      }
+      return u;
+    });
+    const { password, ...userWithoutPassword } = updatedUser;
+    return simulateDelay(userWithoutPassword as User);
 };
 
 export const deleteUser = (id: number): Promise<{ success: true }> => {
@@ -134,70 +170,175 @@ export const deleteUser = (id: number): Promise<{ success: true }> => {
 
 // --- Project Sub-entity Mutations ---
 
-const findProject = (projectId: number): Project | undefined => projects.find(p => p.id === projectId);
+// Helper to manage Object URLs to avoid memory leaks in the browser session
+const objectUrlRegistry = new Set<string>();
+
+const createObjectURL = (file: File): string => {
+    const url = URL.createObjectURL(file);
+    objectUrlRegistry.add(url);
+    return url;
+};
+
+const revokeObjectURL = (url: string) => {
+    if (objectUrlRegistry.has(url) && url.startsWith('blob:')) {
+        URL.revokeObjectURL(url);
+        objectUrlRegistry.delete(url);
+    }
+};
+
+// Helper to immutably update a project in the main `projects` array
+const updateProjectInState = (projectId: number, updateFn: (project: Project) => Project) => {
+    const projectIndex = projects.findIndex(p => p.id === projectId);
+    if (projectIndex === -1) {
+        throw new Error("Project not found");
+    }
+    const updatedProject = updateFn(projects[projectIndex]);
+    projects = [
+        ...projects.slice(0, projectIndex),
+        updatedProject,
+        ...projects.slice(projectIndex + 1)
+    ];
+};
 
 // Server Mutations
 export const addServer = (projectId: number, serverData: Omit<Server, 'id'>): Promise<Server> => {
-    const project = findProject(projectId);
-    if (!project) return Promise.reject(new Error("Project not found"));
     const maxServerId = projects.flatMap(p => p.servers).reduce((max, s) => Math.max(max, s.id), 0);
     const newServer: Server = { ...serverData, id: maxServerId + 1 };
-    project.servers.push(newServer);
-    return simulateDelay(newServer);
+    try {
+        updateProjectInState(projectId, project => ({
+            ...project,
+            servers: [...project.servers, newServer]
+        }));
+        return simulateDelay(newServer);
+    } catch (e) {
+        return Promise.reject(e as Error);
+    }
 };
+
 export const updateServer = (projectId: number, updatedServer: Server): Promise<Server> => {
-    const project = findProject(projectId);
-    if (!project) return Promise.reject(new Error("Project not found"));
-    project.servers = project.servers.map(s => s.id === updatedServer.id ? updatedServer : s);
-    return simulateDelay(updatedServer);
+    try {
+        updateProjectInState(projectId, project => ({
+            ...project,
+            servers: project.servers.map(s => s.id === updatedServer.id ? updatedServer : s)
+        }));
+        return simulateDelay(updatedServer);
+    } catch (e) {
+        return Promise.reject(e as Error);
+    }
 };
+
 export const deleteServer = (projectId: number, serverId: number): Promise<{ success: true }> => {
-    const project = findProject(projectId);
-    if (!project) return Promise.reject(new Error("Project not found"));
-    project.servers = project.servers.filter(s => s.id !== serverId);
-    return simulateDelay({ success: true });
+    try {
+        updateProjectInState(projectId, project => ({
+            ...project,
+            servers: project.servers.filter(s => s.id !== serverId)
+        }));
+        return simulateDelay({ success: true });
+    } catch (e) {
+        return Promise.reject(e as Error);
+    }
 };
 
 // Document Mutations
-export const addDocument = (projectId: number, docData: Omit<Document, 'id' | 'upload_date'>): Promise<Document> => {
-    const project = findProject(projectId);
-    if (!project) return Promise.reject(new Error("Project not found"));
+export const addDocument = (projectId: number, docData: Omit<Document, 'id' | 'upload_date' | 'file_url'>, file: File): Promise<Document> => {
     const maxDocId = projects.flatMap(p => p.documents).reduce((max, d) => Math.max(max, d.id), 0);
-    const newDoc: Document = { ...docData, id: maxDocId + 1, upload_date: new Date().toISOString() };
-    project.documents.push(newDoc);
-    return simulateDelay(newDoc);
+    const newDoc: Document = {
+        ...docData,
+        id: maxDocId + 1,
+        upload_date: new Date().toISOString(),
+        file_url: createObjectURL(file)
+    };
+    try {
+        updateProjectInState(projectId, project => ({
+            ...project,
+            documents: [...project.documents, newDoc]
+        }));
+        return simulateDelay(newDoc);
+    } catch (e) {
+        return Promise.reject(e as Error);
+    }
 };
-export const updateDocument = (projectId: number, updatedDoc: Document): Promise<Document> => {
-    const project = findProject(projectId);
-    if (!project) return Promise.reject(new Error("Project not found"));
-    project.documents = project.documents.map(d => d.id === updatedDoc.id ? updatedDoc : d);
-    return simulateDelay(updatedDoc);
+
+export const updateDocument = (projectId: number, updatedDocData: Document, newFile?: File): Promise<Document> => {
+    let finalDoc: Document | undefined;
+    try {
+        updateProjectInState(projectId, project => {
+            const updatedDocuments = project.documents.map(d => {
+                if (d.id === updatedDocData.id) {
+                    const updatedVersion = { ...d, ...updatedDocData };
+                    if (newFile) {
+                        revokeObjectURL(d.file_url);
+                        updatedVersion.file_url = createObjectURL(newFile);
+                    }
+                    finalDoc = updatedVersion;
+                    return updatedVersion;
+                }
+                return d;
+            });
+            if (!finalDoc) {
+                throw new Error("Document to update not found");
+            }
+            return { ...project, documents: updatedDocuments };
+        });
+        return simulateDelay(finalDoc!);
+    } catch (e) {
+        return Promise.reject(e as Error);
+    }
 };
+
 export const deleteDocument = (projectId: number, docId: number): Promise<{ success: true }> => {
-    const project = findProject(projectId);
-    if (!project) return Promise.reject(new Error("Project not found"));
-    project.documents = project.documents.filter(d => d.id !== docId);
-    return simulateDelay({ success: true });
+    try {
+        updateProjectInState(projectId, project => {
+            const docToDelete = project.documents.find(d => d.id === docId);
+            if (docToDelete) {
+                revokeObjectURL(docToDelete.file_url);
+            }
+            return {
+                ...project,
+                documents: project.documents.filter(d => d.id !== docId)
+            };
+        });
+        return simulateDelay({ success: true });
+    } catch (e) {
+        return Promise.reject(e as Error);
+    }
 };
 
 // Connection Mutations
 export const addConnection = (projectId: number, connData: Omit<ConnectionMap, 'id'>): Promise<ConnectionMap> => {
-    const project = findProject(projectId);
-    if (!project) return Promise.reject(new Error("Project not found"));
     const maxConnId = projects.flatMap(p => p.connections).reduce((max, c) => Math.max(max, c.id), 0);
     const newConn: ConnectionMap = { ...connData, id: maxConnId + 1 };
-    project.connections.push(newConn);
-    return simulateDelay(newConn);
+    try {
+        updateProjectInState(projectId, project => ({
+            ...project,
+            connections: [...project.connections, newConn]
+        }));
+        return simulateDelay(newConn);
+    } catch (e) {
+        return Promise.reject(e as Error);
+    }
 };
+
 export const updateConnection = (projectId: number, updatedConn: ConnectionMap): Promise<ConnectionMap> => {
-    const project = findProject(projectId);
-    if (!project) return Promise.reject(new Error("Project not found"));
-    project.connections = project.connections.map(c => c.id === updatedConn.id ? updatedConn : c);
-    return simulateDelay(updatedConn);
+    try {
+        updateProjectInState(projectId, project => ({
+            ...project,
+            connections: project.connections.map(c => c.id === updatedConn.id ? updatedConn : c)
+        }));
+        return simulateDelay(updatedConn);
+    } catch (e) {
+        return Promise.reject(e as Error);
+    }
 };
+
 export const deleteConnection = (projectId: number, connId: number): Promise<{ success: true }> => {
-    const project = findProject(projectId);
-    if (!project) return Promise.reject(new Error("Project not found"));
-    project.connections = project.connections.filter(c => c.id !== connId);
-    return simulateDelay({ success: true });
+    try {
+        updateProjectInState(projectId, project => ({
+            ...project,
+            connections: project.connections.filter(c => c.id !== connId)
+        }));
+        return simulateDelay({ success: true });
+    } catch (e) {
+        return Promise.reject(e as Error);
+    }
 };
